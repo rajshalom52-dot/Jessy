@@ -1,0 +1,37 @@
+name: Build Jessy
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Unpack project
+        run: unzip -o jessy.zip -d project
+      - name: Download offline speech models
+        run: |
+          mkdir -p project/app/src/main/assets
+          cd project/app/src/main/assets
+          for pair in vosk-model-small-en-in-0.4:model-en vosk-model-small-te-0.42:model-te; do
+            curl -fLO "https://alphacephei.com/vosk/models/${pair%:*}.zip"
+            unzip -q "${pair%:*}.zip"
+            mv "${pair%:*}" "${pair#*:}"
+            rm "${pair%:*}.zip"
+          done
+      - name: Build APK
+        run: cd project && gradle assembleDebug --no-daemon
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp project/app/build/outputs/apk/debug/app-debug.apk Jessy.apk
+          gh release create "v${{ github.run_number }}" Jessy.apk --title "Jessy ${{ github.run_number }}" --notes "Jessy APK"
